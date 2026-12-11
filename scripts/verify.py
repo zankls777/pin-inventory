@@ -777,6 +777,28 @@ def environment_badge():
 check("运行模式标识与启动自检", environment_badge)
 
 
+def update_check_diagnostics():
+    """检查更新：私有仓库令牌、git 数据源降级、404/403 中文可读提示。"""
+    import urllib.error
+    from services import update_service as u
+    m404 = u._check_error(urllib.error.HTTPError("https://api.github.com", 404, "Not Found", None, None))
+    m403 = u._check_error(urllib.error.HTTPError("https://api.github.com", 403, "rate limit", None, None))
+    assert "私有仓库" in m404 and "PIN_GITHUB_TOKEN" in m404, m404
+    assert "限流" in m403, m403
+    h = u._auth_headers()
+    if u._github_token():
+        assert h.get("Authorization", "").startswith("Bearer "), h
+    d = expect(client.get("/api/update/check"))
+    if d["online"]:
+        assert d["latest_sha"] and d["source"] in ("git-ls-remote", "github-api"), d
+    else:
+        assert d.get("error") and "HTTP Error" not in d["error"], d
+    return f"数据源 {d['source']} / sha {(d.get('latest_sha') or '')[:12]} / 404+403 可读 / 令牌挂载"
+
+
+check("检查更新数据源与错误诊断", update_check_diagnostics)
+
+
 def logout():
     client.post("/api/auth/logout")
     r = client.get("/api/inventory/board")

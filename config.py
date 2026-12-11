@@ -32,6 +32,8 @@ APP_NAME = "PIN 针库存管理系统"
 APP_VERSION = os.environ.get("PIN_APP_VERSION", "1.0.0")
 REPO_URL = os.environ.get("PIN_REPO_URL", "https://github.com/z91772524-ai/pojia-next/")
 REPO_BRANCH = os.environ.get("PIN_REPO_BRANCH", "main")
+# 私有仓库 / API 限流时需要令牌；留空则回退到 git credential helper 里已有的 github.com 凭据
+GITHUB_TOKEN = os.environ.get("PIN_GITHUB_TOKEN", "").strip()
 
 # 会话与分页
 SESSION_COOKIE_HTTPONLY = True

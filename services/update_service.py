@@ -14,6 +14,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -146,6 +147,103 @@ def _timeout(s):
         return 15
 
 
+def _github_token():
+    """私有仓库必须认证；优先环境变量，回退 git credential helper 里已有的 PAT。"""
+    if config.GITHUB_TOKEN:
+        return config.GITHUB_TOKEN
+    try:
+        cp = subprocess.run(["git", "credential", "fill"],
+                            input="protocol=https\nhost=github.com\n\n",
+                            capture_output=True, text=True, encoding="utf-8",
+                            errors="replace", timeout=6)
+        for line in (cp.stdout or "").splitlines():
+            if line.startswith("password="):
+                v = line.split("=", 1)[1].strip()
+                if v:
+                    return v
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return ""
+
+
+def _auth_headers(extra=None):
+    """所有 GitHub 请求共用：带令牌才能读私有仓库与避开共享出口 IP 的限流。"""
+    h = {"User-Agent": "pin-inventory-updater"}
+    tok = _github_token()
+    if tok:
+        h["Authorization"] = "Bearer " + tok
+    if extra:
+        h.update(extra)
+    return h
+
+
+def _git_env(s):
+    env = os.environ.copy()
+    proxy = _proxy_url(s)
+    if proxy:
+        env["http_proxy"] = env["https_proxy"] = proxy
+    return env
+
+
+def _git_remote_sha(s, branch):
+    """git 工作区天然带凭据与代理配置，不依赖 api.github.com（无限流/私有仓库 404 问题）。
+    应用内代理若不可用，再试一次不注入代理的环境，让 git 用自身 http.*.proxy 配置。"""
+    cmd = ["git", "-C", str(ROOT), "ls-remote", "origin", branch]
+    last = "git ls-remote 失败"
+    for env in (_git_env(s), os.environ.copy()):
+        try:
+            cp = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                                errors="replace", timeout=max(_timeout(s), 10), env=env)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            last = str(exc)[:200]
+            continue
+        if cp.returncode:
+            last = (cp.stderr or cp.stdout or "git ls-remote 失败")[:200]
+            continue
+        for line in (cp.stdout or "").splitlines():
+            sha, _, ref = line.partition("\t")
+            if ref.strip() == "refs/heads/" + branch and len(sha.strip()) >= 7:
+                return sha.strip()
+        last = "远端没有分支 " + branch
+    raise ValueError(last)
+
+
+def _git_local_head(s):
+    cp = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+                        capture_output=True, text=True, encoding="utf-8", errors="replace",
+                        timeout=_timeout(s), env=_git_env(s))
+    return (cp.stdout or "").strip() if cp.returncode == 0 else ""
+
+
+def _api_latest(s, branch):
+    owner, repo = _repo_parts(s)
+    url = f"https://api.github.com/repos/{owner}/{repo}/commits/{urllib.parse.quote(branch, safe='')}"
+    req = urllib.request.Request(url, headers=_auth_headers({"Accept": "application/vnd.github+json"}))
+    with _opener(s).open(req, timeout=_timeout(s)) as r:
+        body = json.load(r)
+    commit = body.get("commit") or {}
+    return {"sha": str(body.get("sha") or ""),
+            "message": str(commit.get("message") or "").splitlines()[0][:120] if commit.get("message") else "",
+            "date": (commit.get("author") or {}).get("date") or ""}
+
+
+def _check_error(exc):
+    """把 HTTP 错误翻译成能直接照着改的中文提示，不把堆栈/原始异常丢给页面。"""
+    if isinstance(exc, urllib.error.HTTPError):
+        if exc.code == 404:
+            return "仓库或分支不存在（404）：确认「仓库地址 / 分支」；私有仓库需配置 PIN_GITHUB_TOKEN 或 git 凭据"
+        if exc.code == 401:
+            return "GitHub 令牌无效（401），检查 PIN_GITHUB_TOKEN"
+        if exc.code == 403:
+            return "GitHub API 限流或拒绝访问（403），配置 PIN_GITHUB_TOKEN 后重试"
+        if exc.code == 422:
+            return "分支或提交参数无效（422）"
+        return f"GitHub API 返回 HTTP {exc.code}"
+    if isinstance(exc, urllib.error.URLError):
+        return f"网络不可达：{exc.reason}（可配置代理或镜像加速）"
+    return f"检查更新失败: {exc}"
+
+
 def _repo_parts(s):
     p = urllib.parse.urlparse(str(s.get("repo_url") or ""))
     parts = [x for x in p.path.split("/") if x]
@@ -233,39 +331,47 @@ def about_info(conn):
 
 
 def check_update(conn, operator=""):
-    """查 GitHub 分支最新 commit；失败返回 online=False 与原因，不抛断页面。"""
+    """查最新 commit：git 工作区优先 git ls-remote（自带凭据、支持私有仓库），失败再降级 GitHub API。
+    全程返回 online=False + 可读原因，不把原始异常抛给页面。"""
     s = get_settings(conn, mask_secret=False)
-    owner, repo = _repo_parts(s)
-    branch = urllib.parse.quote(str(s.get("repo_branch") or "main"), safe="")
-    url = f"https://api.github.com/repos/{owner}/{repo}/commits/{branch}"
-    req = urllib.request.Request(url, headers={
-        "User-Agent": "pin-inventory-updater", "Accept": "application/vnd.github+json"})
-    result = {"online": False, "repo_url": s["repo_url"], "branch": s["repo_branch"],
-              "source": "github-api", "checked_at": now(),
+    _repo_parts(s)
+    branch = str(s.get("repo_branch") or "main")
+    is_git = (ROOT / ".git").is_dir()
+    result = {"online": False, "repo_url": s["repo_url"], "branch": branch,
+              "source": "git-ls-remote" if is_git else "github-api", "checked_at": now(),
               "current_commit": s.get("update_commit", ""), "latest_sha": "", "has_update": False}
     try:
-        with _opener(s).open(req, timeout=_timeout(s)) as r:
-            body = json.load(r)
-        sha = str(body.get("sha") or "")
-        commit = body.get("commit") or {}
-        message = str(commit.get("message") or "").splitlines()[0][:120] if commit.get("message") else ""
-        author = ((commit.get("author") or {}).get("date") or "")
-        result.update({"online": True, "latest_sha": sha, "latest_message": message,
-                       "latest_date": author,
-                       "has_update": (not s.get("update_commit")) or s.get("update_commit") != sha})
+        latest = None
+        if is_git:
+            try:
+                sha = _git_remote_sha(s, branch)
+                latest = {"sha": sha, "message": "git 数据源（无需 GitHub API）", "date": ""}
+                result["current_commit"] = _git_local_head(s) or result["current_commit"]
+            except Exception as git_exc:
+                # 本地 git 路径不可用（无 remote / 网络不通）时换 API 载体继续推进
+                result["git_fallback"] = str(git_exc)[:200]
+                result["source"] = "github-api"
+        if latest is None:
+            latest = _api_latest(s, branch)
+        if not latest["sha"]:
+            raise ValueError("未取到远端提交号")
+        result.update({"online": True, "latest_sha": latest["sha"],
+                       "latest_message": latest["message"], "latest_date": latest["date"],
+                       "has_update": (not result["current_commit"]) or result["current_commit"] != latest["sha"]})
         with transaction(conn):
             _set(conn, "update_last_check", result["checked_at"], operator)
-            _set(conn, "update_latest_sha", sha, operator)
+            _set(conn, "update_latest_sha", latest["sha"], operator)
+            if is_git and result["current_commit"]:
+                _set(conn, "update_commit", result["current_commit"], operator)
     except Exception as exc:
-        result["error"] = f"检查更新失败: {exc}"
+        result["error"] = _check_error(exc)
         with transaction(conn):
             _set(conn, "update_last_check", result["checked_at"], operator)
     return result
 
 
 def _range_get(url, opener, timeout, start, end):
-    req = urllib.request.Request(url, headers={
-        "User-Agent": "pin-inventory-updater", "Range": f"bytes={start}-{end}"})
+    req = urllib.request.Request(url, headers=_auth_headers({"Range": f"bytes={start}-{end}"}))
     with opener.open(req, timeout=timeout) as r:
         if r.status != 206:
             raise ValueError("服务端不支持分片，回退单连接")
@@ -277,7 +383,7 @@ def _fetch_zip(url, s):
     opener = _opener(s)
     timeout = _timeout(s)
     parts = max(1, min(8, int(s.get("concurrent") or 4)))
-    req = urllib.request.Request(url, headers={"User-Agent": "pin-inventory-updater"})
+    req = urllib.request.Request(url, headers=_auth_headers())
     with opener.open(req, timeout=timeout) as head:
         total = int(head.headers.get("Content-Length") or 0)
         accept = head.headers.get("Accept-Ranges", "")

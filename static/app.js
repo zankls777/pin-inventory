@@ -1826,7 +1826,7 @@
             <li>代理：${i.proxy_enabled === '1' ? '已启用' : '未启用'} · 加速：${i.mirror_enabled === '1' ? '已启用' : '未启用'}</li>
           </ul>
           <div class="divider"></div>
-          <div id="ab-result" class="hint">点击「检查更新」从 GitHub 获取最新提交；「拉取更新」会覆盖代码文件并自动留备份，完成后重启服务生效。</div></div>
+          <div id="ab-result" class="hint">点击「检查更新」获取远端最新提交（Git 工作区走 git ls-remote，否则走 GitHub API）；「拉取更新」会覆盖代码文件并自动留备份，完成后重启服务生效。</div></div>
       </div>
       ${settingHtml}`;
 
@@ -1838,9 +1838,12 @@
         const d = await api('/api/update/check');
         progressDone(d.online, d.online ? '检查完成' : '检查失败');
         if (d.online) {
-          setResult(`<b>最新版本</b> ${esc((d.latest_sha || '').slice(0, 12))} · ${esc(d.latest_date || '')}<br>`
+          setResult(`<b>最新版本</b> ${esc((d.latest_sha || '').slice(0, 12))}`
+            + (d.latest_date ? ` · ${esc(d.latest_date)}` : '')
+            + ` · 来源 ${esc(d.source || '')}<br>`
             + `提交说明：${esc(d.latest_message || '')}<br>`
-            + `当前：${esc((d.current_commit || '未记录').slice(0, 12))} · ${d.has_update ? '有新版本可拉取' : '已是最新'}`);
+            + `当前：${esc((d.current_commit || '未记录').slice(0, 12))} · ${d.has_update ? '有新版本可拉取' : '已是最新'}`
+            + (d.git_fallback ? `<br><span class="hint">git 数据源不可用已降级：${esc(d.git_fallback)}</span>` : ''));
           toast('检查更新完成', 'ok');
         } else {
           setResult('检查失败：' + esc(d.error || 'GitHub 不可达，可配置代理或镜像加速'));
