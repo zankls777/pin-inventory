@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PIN 针库存管理系统</title>
+<link rel="stylesheet" href="/static/style.css?v=20261211-env1">
+</head>
+<body>
+
+<div id="login-view" class="login-view">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="login-logo">PIN</div>
+      <div>
+        <h1>PIN 针库存管理系统</h1>
+        <p>库存 · 更换工单 · 封条 · 报表</p>
+      </div>
+    </div>
+    <form id="login-form" autocomplete="on">
+      <label class="field">
+        <span>用户名</span>
+        <input id="login-username" name="username" type="text" autocomplete="username" placeholder="请输入用户名" required>
+      </label>
+      <label class="field">
+        <span>密码</span>
+        <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required>
+      </label>
+      <div id="login-error" class="login-error" role="alert"></div>
+      <button class="btn btn-primary btn-block" type="submit">登 录</button>
+    </form>
+    <p class="login-foot">默认账号 admin / admin123 </p>
+  </div>
+</div>
+
+<div id="app-shell" class="app-shell hidden">
+  <div id="sidebar-mask" class="sidebar-mask"></div>
+  <aside id="sidebar" class="sidebar">
+    <div class="side-brand"><span class="side-logo">PIN</span><span>库存管理系统</span></div>
+    <nav id="nav" class="nav">
+      <button data-tab="dashboard" class="nav-item active"><i data-icon="▤"></i>数据驾驶舱</button>
+      <button data-tab="board" class="nav-item"><i data-icon="▦"></i>库存看板</button>
+      <button data-tab="pins" class="nav-item"><i data-icon="⚙"></i>基础数据管理</button>
+      <button data-tab="master" class="nav-item"><i data-icon="⌗"></i>主数据维护</button>
+      <button data-tab="configs" class="nav-item"><i data-icon="◈"></i>针配置清单</button>
+      <button data-tab="transactions" class="nav-item"><i data-icon="⇅"></i>出入库流水</button>
+      <button data-tab="orders" class="nav-item"><i data-icon="▧"></i>更换工单</button>
+      <button data-tab="history" class="nav-item"><i data-icon="⌕"></i>历史追溯</button>
+      <button data-tab="seals" class="nav-item"><i data-icon="▣"></i>封条管理</button>
+      <button data-tab="reports" class="nav-item"><i data-icon="▥"></i>报表中心</button>
+      <button data-tab="exports" class="nav-item"><i data-icon="⇩"></i>导出与备份</button>
+      <button data-tab="attachments" class="nav-item"><i data-icon="▤"></i>附件资料</button>
+      <button data-tab="logs" class="nav-item"><i data-icon="≡"></i>日志管理</button>
+      <button data-tab="permissions" class="nav-item"><i data-icon="⚿"></i>权限管理</button>
+      <button data-tab="about" class="nav-item"><i data-icon="ⓘ"></i>关于与更新</button>
+    </nav>
+    <div class="side-foot">v1.0 · SQLite / Flask</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button id="menu-btn" class="icon-btn menu-btn" aria-label="菜单">☰</button>
+      <div id="page-title" class="page-title">数据驾驶舱</div>
+      <div class="top-right">
+        <span id="user-badge" class="user-badge"></span>
+        <button id="logout-btn" class="btn btn-ghost btn-sm">退出</button>
+      </div>
+    </header>
+    <main id="view" class="view"></main>
+  </div>
+</div>
+
+<div id="modal-root"></div>
+<div id="progress-root" class="progress-root hidden">
+  <div class="progress-bar"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>
+  <div id="progress-text" class="progress-text">准备中…</div>
+</div>
+<div id="toast-root" class="toast-root"></div>
+
+<script src="/static/app.js?v=20261211-env1"></script>
+</body>
+</html>

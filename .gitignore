@@ -1,0 +1,32 @@
+# 业务数据与运行产物（含真实库存数据、备份、上传附件，绝不入库）
+data/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+outbox.jsonl
+*.log
+
+# 密钥与本地环境配置
+.env
+.env.*
+deploy/env.local.bat
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# 更新/还原产生的备份
+code_backup_*.zip
+restore_point_*.sqlite3
+*.tmp
+
+# 编辑器与系统
+.vscode/
+.idea/
+.workbuddy/
+.DS_Store
+Thumbs.db
