@@ -879,6 +879,30 @@ def production_preflight():
 
 check("生产启动器预检", production_preflight)
 
+
+def startup_scripts():
+    """一键启动脚本：bat/sh 双份齐全、五个动作、spawn 辅助与 env 模板。"""
+    root = Path(__file__).resolve().parent.parent
+    bat = root / "deploy" / "start_prod.bat"
+    sh = root / "deploy" / "start_prod.sh"
+    spawn = root / "deploy" / "_spawn.py"
+    env_bat = root / "deploy" / "env.example.bat"
+    env_sh = root / "deploy" / "env.example.sh"
+    for p in (bat, sh, spawn, env_bat, env_sh):
+        assert p.is_file(), f"缺少文件: {p.name}"
+    btxt = bat.read_text(encoding="utf-8", errors="replace")
+    stxt = sh.read_text(encoding="utf-8", errors="replace")
+    for act in ("check", "install", "start", "daemon", "stop"):
+        assert act in btxt, f"bat 缺动作: {act}"
+        assert act in stxt, f"sh 缺动作: {act}"
+    assert "_spawn.py" in btxt and "_spawn.py" in stxt, "未接入后台辅助"
+    assert "PIN_SECRET_KEY" in (env_bat.read_text() + env_sh.read_text()), "env 模板缺密钥项"
+    assert "deploy/env.local.sh" in (root / ".gitignore").read_text(), "gitignore 未忽略本地 sh 环境"
+    return "bat/sh 五动作齐全 + _spawn 辅助 + env 模板 + gitignore"
+
+
+check("生产一键启动脚本(bat/sh)", startup_scripts)
+
 print("\nRESULT: %d/%d PASS" % (TOTAL[0] - len(FAILED), TOTAL[0]))
 if FAILED:
     print("FAILED:", ", ".join(FAILED))

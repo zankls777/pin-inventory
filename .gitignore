@@ -11,6 +11,7 @@ outbox.jsonl
 .env
 .env.*
 deploy/env.local.bat
+deploy/env.local.sh
 
 # Python
 __pycache__/
