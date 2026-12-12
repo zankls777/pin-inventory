@@ -63,6 +63,13 @@ MAX_UPLOAD_MB = int(os.environ.get("PIN_MAX_UPLOAD_MB", "20"))
 # 整库备份文件可能远大于单个附件，单独给备份上传/还原留额度
 MAX_BACKUP_MB = int(os.environ.get("PIN_MAX_BACKUP_MB", "200"))
 MAX_BODY_MB = max(MAX_UPLOAD_MB, MAX_BACKUP_MB)
+
+# 备份文件保留份数：清库前快照 / 整库还原点 / 更新前代码备份
+# 设为 0 表示不裁剪（全部保留）；三类独立配置，按最近修改时间保留最新的 N 份。
+BACKUP_KEEP_DEFAULT = 5
+BACKUP_KEEP = int(os.environ.get("PIN_BACKUP_KEEP", str(BACKUP_KEEP_DEFAULT)))
+RESTORE_POINT_KEEP = int(os.environ.get("PIN_RESTORE_POINT_KEEP", "3"))
+CODE_BACKUP_KEEP = int(os.environ.get("PIN_CODE_BACKUP_KEEP", "3"))
 ALLOWED_EXTENSIONS = {
     ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp",
     ".pdf", ".txt", ".csv", ".xlsx", ".xls", ".doc", ".docx", ".zip",

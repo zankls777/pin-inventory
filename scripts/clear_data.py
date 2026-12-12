@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from db import connect, transaction  # noqa: E402
+from services import retention  # noqa: E402
 import config  # noqa: E402
 
 # 业务流水表：清数据时整表清空并重置自增。
@@ -83,6 +84,11 @@ def main():
     backup = make_backup(Path(args.backup_dir))
     size_kb = backup.stat().st_size // 1024
     print(f"[备份完成] {backup}  ({size_kb} KB)")
+    # 保留策略：快照只增不减会长期占用磁盘，裁剪到最近 N 份
+    removed = retention.prune(Path(args.backup_dir), "pin_inventory_backup_", ".sqlite3",
+                              config.BACKUP_KEEP)
+    if removed:
+        print(f"[备份清理] 删除 {len(removed)} 份旧快照: " + ", ".join(removed))
 
     tables = list(BUSINESS_TABLES)
     if args.scope == "all":

@@ -799,6 +799,39 @@ def update_check_diagnostics():
 check("检查更新数据源与错误诊断", update_check_diagnostics)
 
 
+def retention_policy():
+    """保留策略：造 7 份快照 keep=3，应删最旧 4 份、留最新 3 份；keep=0 不裁剪。"""
+    from services import retention
+    d = V_DIR / "retention_check"
+    d.mkdir(parents=True, exist_ok=True)
+    for f in d.iterdir():
+        if f.is_file():
+            f.unlink()
+    base = 1_700_000_000
+    made = []
+    for i in range(7):
+        p = d / f"pin_inventory_backup_20261111_20{i:02d}{i:02d}.sqlite3"
+        p.write_bytes(b"SQLite format 3\x00" + bytes([i]))
+        t = base + i * 60
+        os.utime(p, (t, t))  # 明确错开 mtime，避免同一秒内靠文件名兜底
+        made.append(p)
+    removed = retention.prune(d, "pin_inventory_backup_", ".sqlite3", 3)
+    assert len(removed) == 4, removed
+    left = sorted(f.name for f in d.iterdir() if f.is_file())
+    assert left == sorted(f.name for f in made[-3:]), left
+    # 关闭策略：一份都不删
+    assert retention.prune(d, "pin_inventory_backup_", ".sqlite3", 0) == []
+    assert len(list(d.iterdir())) == 3
+    for f in d.iterdir():
+        if f.is_file():
+            f.unlink()
+    d.rmdir()
+    return "7 份→保留 3 份(删 4)，keep=0 禁用生效"
+
+
+check("备份文件保留策略", retention_policy)
+
+
 def logout():
     client.post("/api/auth/logout")
     r = client.get("/api/inventory/board")

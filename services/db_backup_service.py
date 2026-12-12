@@ -9,6 +9,7 @@ from pathlib import Path
 
 import config
 from db import connect, init_db, now
+from services import retention
 
 DB_EXTS = (".sqlite3", ".sqlite", ".db")
 MIME = "application/x-sqlite3"
@@ -91,6 +92,10 @@ def restore(path, operator=""):
 
     # 3. 老备份可能缺新表/新列：幂等迁移补齐，不改动还原进来的数据
     init_db()
+    # 还原点只增不减 → 裁剪到配置份数（刚生成的这份 mtime 最新，必被保留）
+    removed = retention.prune(config.EXPORT_DIR, "restore_point_", ".sqlite3",
+                              config.RESTORE_POINT_KEEP)
     return {"mode": "database", "operator": operator, "restored_at": now(),
             "restore_point": str(point), "tables": len(info["tables"]),
-            "counts": info["counts"], "source": Path(path).name}
+            "counts": info["counts"], "source": Path(path).name,
+            "pruned": removed}

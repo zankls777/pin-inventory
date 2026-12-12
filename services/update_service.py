@@ -25,6 +25,7 @@ from pathlib import Path
 
 import config
 from db import now, transaction
+from services import retention
 
 ROOT = config.ROOT
 MAX_ZIP = 60 * 1024 * 1024
@@ -424,6 +425,8 @@ def _backup_code():
                         z.write(f, f.relative_to(ROOT))
             elif p.is_file():
                 z.write(p, Path(item))
+    # 每次更新都留一份代码快照 → 裁剪到配置份数，避免长期累积
+    retention.prune(config.EXPORT_DIR, "code_backup_", ".zip", config.CODE_BACKUP_KEEP)
     return path
 
 
